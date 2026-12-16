@@ -1,3 +1,4 @@
+
 #include "MLP.h"
 #include "ModelIO.h"
 
@@ -6,7 +7,9 @@
 #include <stdexcept>
 #include <cstdio>
 #include <map>
-
+#include <vector>
+#include <memory>
+#include <string>
 
 void check(bool condition, const std::string& message) {
 
@@ -17,7 +20,6 @@ void check(bool condition, const std::string& message) {
     std::cout << "[PASSED] " << message << "\n";
 }
 
-
 bool approximatelyEqual(
     double a,
     double b,
@@ -27,36 +29,79 @@ bool approximatelyEqual(
 }
 
 
+// Tensor Tests
 void testTensor() {
 
     std::cout << "\n--- Tensor Tests ---\n";
+
+    bool caught = false;
 
     Tensor<double> A(
         {2, 2},
         {1, 2, 3, 4}
     );
 
-    check(A.size() == 4, "Tensor size");
-
-    check(A.ndim() == 2, "Tensor dimensions");
-
-    check(A.at({1, 1}) == 4, "Tensor indexing");
-
-
-    // Element wise addition
     Tensor<double> B(
         {2, 2},
         {5, 6, 7, 8}
     );
 
+    check(A.size() == 4, "Tensor size");
+    check(A.ndim() == 2, "Tensor dimensions");
+    check(A.at({1, 1}) == 4, "Tensor indexing");
+
+    // Addition
     Tensor<double> C = A + B;
 
     check(
         C.at({0, 0}) == 6 &&
         C.at({1, 1}) == 12,
-        "Element wise addition"
+        "Element-wise addition"
     );
 
+    // Subtraction
+    Tensor<double> subtraction = A - B;
+
+    check(
+        subtraction.at({0, 0}) == -4 &&
+        subtraction.at({1, 1}) == -4,
+        "Element-wise subtraction"
+    );
+
+    // Element-wise multiplication
+    Tensor<double> multiplication = A * B;
+
+    check(
+        multiplication.at({0, 0}) == 5 &&
+        multiplication.at({1, 1}) == 32,
+        "Element-wise multiplication"
+    );
+
+    // Sum
+    check(A.sum() == 10, "Tensor sum");
+
+    // Mean
+    check(
+        approximatelyEqual(A.mean(), 2.5),
+        "Tensor mean"
+    );
+
+    // Flatten
+    Tensor<double> flattened = A;
+    flattened.flatten();
+
+    check(
+        flattened.shape() == std::vector<std::size_t>{4},
+        "Tensor flatten"
+    );
+
+    // Valid reshape
+    flattened.reshape({2, 2});
+
+    check(
+        flattened.shape() == std::vector<std::size_t>{2, 2},
+        "Valid tensor reshape"
+    );
 
     // Matrix multiplication
     Tensor<double> D(
@@ -79,7 +124,6 @@ void testTensor() {
         "Matrix multiplication"
     );
 
-
     // Broadcasting
     Tensor<double> matrix(
         {2, 3},
@@ -91,8 +135,7 @@ void testTensor() {
         {10, 20, 30}
     );
 
-    Tensor<double> result =
-        matrix.broadcastAdd(bias);
+    Tensor<double> result = matrix.broadcastAdd(bias);
 
     check(
         result.at({0, 0}) == 11 &&
@@ -104,16 +147,24 @@ void testTensor() {
         "Broadcasting addition"
     );
 
-
-    // Invalid matrix multiplication
-    bool caught = false;
+    // Invalid indexing
+    caught = false;
 
     try {
+        A.at({5, 5});
+    }
+    catch (const std::out_of_range&) {
+        caught = true;
+    }
 
+    check(caught, "Invalid tensor indexing");
+
+    // Invalid matrix multiplication
+    caught = false;
+
+    try {
         Tensor<double> invalid({3, 2});
-
         D.matmul(invalid);
-
     }
     catch (const std::invalid_argument&) {
         caught = true;
@@ -121,23 +172,18 @@ void testTensor() {
 
     check(caught, "Invalid matrix multiplication");
 
-
     // Invalid broadcasting
     caught = false;
 
     try {
-
         Tensor<double> invalidBias({2});
-
         matrix.broadcastAdd(invalidBias);
-
     }
     catch (const std::invalid_argument&) {
         caught = true;
     }
 
     check(caught, "Invalid broadcasting");
-
 
     // Invalid reshape
     caught = false;
@@ -153,8 +199,7 @@ void testTensor() {
 }
 
 
-
-//Testing ReLu
+// ReLU Tests
 void testReLU() {
 
     std::cout << "\n--- ReLU Tests ---\n";
@@ -166,8 +211,7 @@ void testReLU() {
         {-1, 2, -3, 4, -5, 6}
     );
 
-    Tensor<double> output =
-        relu.forward(input);
+    Tensor<double> output = relu.forward(input);
 
     check(
         output.at({0, 0}) == 0 &&
@@ -186,8 +230,7 @@ void testReLU() {
 }
 
 
-
-//Testing Linear
+// Linear Tests
 void testLinear() {
 
     std::cout << "\n--- Linear Tests ---\n";
@@ -202,8 +245,7 @@ void testLinear() {
         }
     );
 
-    Tensor<double> output =
-        linear.forward(input);
+    Tensor<double> output = linear.forward(input);
 
     check(
         output.shape() == std::vector<std::size_t>{2, 3},
@@ -212,25 +254,16 @@ void testLinear() {
 }
 
 
-
-//testing MLP
+// MLP Tests
 void testMLP() {
 
     std::cout << "\n--- MLP Tests ---\n";
 
     MLP mlp;
 
-    mlp.addLayer(
-        std::make_unique<Linear>(4, 3)
-    );
-
-    mlp.addLayer(
-        std::make_unique<ReLU>()
-    );
-
-    mlp.addLayer(
-        std::make_unique<Linear>(3, 2)
-    );
+    mlp.addLayer(std::make_unique<Linear>(4, 3));
+    mlp.addLayer(std::make_unique<ReLU>());
+    mlp.addLayer(std::make_unique<Linear>(3, 2));
 
     Tensor<double> input(
         {2, 4},
@@ -240,16 +273,14 @@ void testMLP() {
         }
     );
 
-    Tensor<double> output =
-        mlp.forward(input);
+    Tensor<double> output = mlp.forward(input);
 
     check(
         output.shape() == std::vector<std::size_t>{2, 2},
         "MLP output shape"
     );
 
-
-    // Test empty MLP
+    // Empty MLP
     MLP emptyMLP;
 
     bool caught = false;
@@ -264,27 +295,18 @@ void testMLP() {
     check(caught, "Empty MLP error");
 }
 
-//Testing modelIO
+
+// Model I/O Tests
 void testModelIO() {
 
     std::cout << "\n--- Model I/O Tests ---\n";
 
     MLP original;
 
-    original.addLayer(
-        std::make_unique<Linear>(4, 3)
-    );
+    original.addLayer(std::make_unique<Linear>(4, 3));
+    original.addLayer(std::make_unique<ReLU>());
+    original.addLayer(std::make_unique<Linear>(3, 2));
 
-    original.addLayer(
-        std::make_unique<ReLU>()
-    );
-
-    original.addLayer(
-        std::make_unique<Linear>(3, 2)
-    );
-
-
-    // Test input
     Tensor<double> input(
         {2, 4},
         {
@@ -293,38 +315,24 @@ void testModelIO() {
         }
     );
 
-    Tensor<double> originalOutput =
-        original.forward(input);
-
+    Tensor<double> originalOutput = original.forward(input);
 
     // Save model
     saveModel(original, "test_model.txt");
 
-
-    // Constructing the same architecture
+    // Create the same architecture
     MLP loaded;
 
-    loaded.addLayer(
-        std::make_unique<Linear>(4, 3)
-    );
+    loaded.addLayer(std::make_unique<Linear>(4, 3));
+    loaded.addLayer(std::make_unique<ReLU>());
+    loaded.addLayer(std::make_unique<Linear>(3, 2));
 
-    loaded.addLayer(
-        std::make_unique<ReLU>()
-    );
-
-    loaded.addLayer(
-        std::make_unique<Linear>(3, 2)
-    );
-
-
-    // Loading model
+    // Load model
     loadModel(loaded, "test_model.txt");
 
-    Tensor<double> loadedOutput =
-        loaded.forward(input);
+    Tensor<double> loadedOutput = loaded.forward(input);
 
-
-    // Comparing the original and loaded output
+    // Compare original and loaded outputs
     bool same = true;
 
     for (std::size_t i = 0; i < originalOutput.size(); i++) {
@@ -333,7 +341,6 @@ void testModelIO() {
             originalOutput.flatAt(i),
             loadedOutput.flatAt(i)
         )) {
-
             same = false;
             break;
         }
@@ -341,8 +348,7 @@ void testModelIO() {
 
     check(same, "Model save and load consistency");
 
-
-    // Testing missing file
+    // Missing file
     bool caught = false;
 
     try {
@@ -354,20 +360,16 @@ void testModelIO() {
 
     check(caught, "Missing model file error");
 
-
-    // Testing when parameter shapes are not the same
+    // Incompatible parameter shapes
     caught = false;
 
     try {
-
         std::map<std::string, Tensor<double>> badParams =
             original.getParameters();
 
-        badParams["layer0.weight"] =
-            Tensor<double>({2, 2});
+        badParams["layer0.weight"] = Tensor<double>({2, 2});
 
         original.setParameters(badParams);
-
     }
     catch (const std::invalid_argument&) {
         caught = true;
@@ -379,25 +381,18 @@ void testModelIO() {
 }
 
 
-
+// Main
 int main() {
 
     try {
 
         testTensor();
-
         testReLU();
-
         testLinear();
-
         testMLP();
-
         testModelIO();
 
-   
         std::cout << "\nALL TESTS COMPLETED\n";
-
-
     }
     catch (const std::exception& e) {
 
